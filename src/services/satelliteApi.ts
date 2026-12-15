@@ -1,7 +1,8 @@
-import { DataFeedStatus, SatelliteApiResponse, SatelliteRecord } from '../types/satellite';
+import { DataFeedStatus, SatelliteRecord } from '../types/satellite';
 
-const CACHE_KEY_SATELLITES = 'orbital_arc_satellites_v1';
+const CACHE_KEY_SATELLITES = 'orbital_arc_satellites_v2';
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const CELESTRAK_URL = 'https://celestrak.org';
 
 interface SatelliteCacheEnvelope {
   ts: number;
@@ -60,47 +61,47 @@ export async function fetchLiveSatellites(
   }
 
   try {
-    const url = forceRefresh ? '/api/satellites?refresh=1' : '/api/satellites';
-    const res = await fetch(url, {
+    const res = await fetch(CELESTRAK_URL, {
       headers: { Accept: 'application/json' },
       signal,
     });
 
     if (!res.ok) {
-      let msg = `Satellite telemetry endpoint returned HTTP ${res.status}`;
-      try {
-        const errBody = (await res.json()) as { error?: string };
-        if (errBody?.error) msg = errBody.error;
-      } catch {
-        // Ignore parse failures
-      }
       return {
         satellites: [],
         status: 'DATA UNAVAILABLE',
         fetchedAt: null,
         source: 'CelesTrak GP/OMM',
-        error: msg,
+        error: `CelesTrak telemetry returned HTTP ${res.status}`,
       };
     }
 
-    const json = (await res.json()) as SatelliteApiResponse;
-    if (json.status !== 'live' || !Array.isArray(json.satellites) || json.satellites.length === 0) {
+    const rawList = (await res.json()) as Record<string, unknown>[];
+    if (!Array.isArray(rawList) || rawList.length === 0) {
       return {
         satellites: [],
         status: 'DATA UNAVAILABLE',
-        fetchedAt: json.fetchedAt ?? null,
-        source: json.source || 'CelesTrak GP/OMM',
-        error: json.error || 'Live orbital catalog returned no valid elements.',
+        fetchedAt: null,
+        source: 'CelesTrak GP/OMM',
+        error: 'Live orbital catalog returned no valid elements.',
       };
     }
 
-    const normalized: SatelliteRecord[] = json.satellites.map((item) => ({
-      ...item,
-      id: `norad-${item.noradId}`,
-    }));
+    const normalized: SatelliteRecord[] = rawList.slice(0, 40).map((item, idx) => {
+      const noradId = Number(item.NORAD_CAT_ID) || 90000 + idx;
+      const meanMotion = Number(item.MEAN_MOTION) || 15.5;
+      const category = meanMotion > 11.25 ? 'LEO' : meanMotion > 1.5 ? 'MEO' : 'GEO';
+      return {
+        id: `norad-${noradId}`,
+        noradId,
+        name: String(item.OBJECT_NAME || `SAT-${noradId}`),
+        category,
+        omm: item,
+      } as unknown as SatelliteRecord;
+    });
 
-    const fetchedAt = json.fetchedAt || new Date().toISOString();
-    const source = json.source || 'CelesTrak GP/OMM';
+    const fetchedAt = new Date().toISOString();
+    const source = 'CelesTrak GP/OMM';
 
     writeCache({
       ts: Date.now(),
@@ -119,12 +120,13 @@ export async function fetchLiveSatellites(
     if ((err as Error).name === 'AbortError') {
       throw err;
     }
+    const safeMsg = err instanceof Error ? err.message : 'Network connection to satellite feed failed.';
     return {
       satellites: [],
       status: 'DATA UNAVAILABLE',
       fetchedAt: null,
       source: 'CelesTrak GP/OMM',
-      error: (err as Error).message || 'Network connection to satellite feed failed.',
+      error: String(safeMsg),
     };
   }
 }
