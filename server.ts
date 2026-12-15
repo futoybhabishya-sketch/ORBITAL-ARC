@@ -55,6 +55,80 @@ interface SatelliteCacheEntry {
 
 let satelliteCache: SatelliteCacheEntry | null = null;
 
+interface GitHubRepoSummary {
+  id: number;
+  name: string;
+  description: string | null;
+  htmlUrl: string;
+  language: string | null;
+  stars: number;
+  forks: number;
+  updatedAt: string;
+}
+
+interface GitHubCacheEntry {
+  fetchedAt: string;
+  expiresAt: number;
+  repos: GitHubRepoSummary[];
+}
+
+const GITHUB_USERNAME = 'futoybhabishya-sketch';
+const GITHUB_REPOS_URL = `https://api.github.com/users/${GITHUB_USERNAME}/repos?sort=updated&per_page=8&type=owner`;
+let githubCache: GitHubCacheEntry | null = null;
+
+async function loadGitHubRepos(forceRefresh: boolean): Promise<GitHubCacheEntry> {
+  if (!forceRefresh && githubCache && Date.now() < githubCache.expiresAt) {
+    return githubCache;
+  }
+
+  const res = await fetch(GITHUB_REPOS_URL, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'ORBITAL-ARC-MissionControl/1.0',
+    },
+    signal: AbortSignal.timeout(7000),
+  });
+  if (!res.ok) {
+    throw new Error(`GitHub API responded with HTTP ${res.status}`);
+  }
+  const json = (await res.json()) as unknown;
+  if (!Array.isArray(json)) {
+    throw new Error('Unexpected GitHub API payload');
+  }
+
+  const repos: GitHubRepoSummary[] = [];
+  for (const item of json) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    if (
+      typeof r.id !== 'number' ||
+      typeof r.name !== 'string' ||
+      typeof r.html_url !== 'string' ||
+      !r.html_url.startsWith('https://github.com/')
+    ) {
+      continue;
+    }
+    repos.push({
+      id: r.id,
+      name: sanitizeLabel(r.name),
+      description: typeof r.description === 'string' ? sanitizeLabel(r.description) : null,
+      htmlUrl: r.html_url,
+      language: typeof r.language === 'string' ? sanitizeLabel(r.language) : null,
+      stars: typeof r.stargazers_count === 'number' ? r.stargazers_count : 0,
+      forks: typeof r.forks_count === 'number' ? r.forks_count : 0,
+      updatedAt: typeof r.updated_at === 'string' ? r.updated_at : new Date().toISOString(),
+    });
+  }
+
+  const entry: GitHubCacheEntry = {
+    fetchedAt: new Date().toISOString(),
+    expiresAt: Date.now() + 10 * 60 * 1000,
+    repos,
+  };
+  githubCache = entry;
+  return entry;
+}
+
 // Strictly allowlisted upstream CelesTrak GP/OMM groups
 const CELESTRAK_SOURCES: ReadonlyArray<{
   group: string;
@@ -300,6 +374,30 @@ async function createServer() {
         fetchedAt: satelliteCache?.fetchedAt ?? null,
         error: message,
         satellites: [],
+      });
+    }
+  });
+
+  app.get('/api/github/repos', async (req: Request, res: Response) => {
+    const forceRefresh = req.query.refresh === '1';
+    try {
+      const entry = await loadGitHubRepos(forceRefresh);
+      res.json({
+        status: 'live',
+        username: GITHUB_USERNAME,
+        profileUrl: `https://github.com/${GITHUB_USERNAME}`,
+        fetchedAt: entry.fetchedAt,
+        repos: entry.repos,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'GitHub repository feed unavailable';
+      res.status(503).json({
+        status: 'unavailable',
+        username: GITHUB_USERNAME,
+        profileUrl: `https://github.com/${GITHUB_USERNAME}`,
+        fetchedAt: githubCache?.fetchedAt ?? null,
+        error: message,
+        repos: githubCache?.repos ?? [],
       });
     }
   });
