@@ -1,0 +1,6 @@
+{
+  "name": "ORBITAL ARC",
+  "description": "Live orbital rocket launch tracker and aerospace telemetry interface with a sunlit azimuth ring, global launch manifest, and watchlist tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
