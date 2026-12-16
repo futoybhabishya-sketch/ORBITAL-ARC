@@ -14,6 +14,7 @@ interface CommandPaletteProps {
 
 const SECTIONS = [
   { id: 'trajectory', label: 'Trajectory Azimuth Ring' },
+  { id: 'live-control', label: 'Live Mission Control & Scheduler' },
   { id: 'dashboard', label: 'Mission Control Dashboard' },
   { id: 'orbital-3d', label: 'Earth Network View (3D)' },
   { id: 'telemetry', label: 'Telemetry & Optical Iris' },

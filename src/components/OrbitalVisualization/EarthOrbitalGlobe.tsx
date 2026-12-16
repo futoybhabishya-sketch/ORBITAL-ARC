@@ -15,12 +15,14 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Rocket,
   RotateCcw,
   Satellite,
   Share2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useMissionAudio } from '../../hooks/useMissionAudio';
 import { fetchLiveSatellites } from '../../services/satelliteApi';
 import {
   DataFeedStatus,
@@ -30,7 +32,7 @@ import {
   SatelliteRecord,
 } from '../../types/satellite';
 import { LaunchItem } from '../../types/space';
-import { getMissionTitle } from '../../utils/formatters';
+import { getEstimatedInclinationDeg, getMissionTitle } from '../../utils/formatters';
 import {
   buildSatRecFromRecord,
   buildSimulatedConstellation,
@@ -48,6 +50,8 @@ import { SatelliteInfoPanel } from './SatelliteInfoPanel';
 interface EarthOrbitalGlobeProps {
   launches: LaunchItem[];
   selectedLaunch: LaunchItem | null;
+  nowMs?: number;
+  focusPadNonce?: number;
   onSelectLaunch: (launch: LaunchItem) => void;
   onInspectMission?: (launch: LaunchItem) => void;
 }
@@ -102,11 +106,16 @@ function formatUtcTimestamp(iso: string | null): string {
 export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
   launches,
   selectedLaunch,
+  nowMs,
+  focusPadNonce = 0,
   onSelectLaunch,
   onInspectMission,
 }) => {
   const sectionRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const { playCue } = useMissionAudio();
+  const playCueRef = useRef(playCue);
+  playCueRef.current = playCue;
 
   const [feedMode, setFeedMode] = useState<'LIVE' | 'SIMULATION'>('LIVE');
   const [feedStatus, setFeedStatus] = useState<DataFeedStatus>('DATA UNAVAILABLE');
@@ -123,6 +132,7 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
     network: true,
     autoRotate: true,
   });
+  const [showLaunchArc, setShowLaunchArc] = useState<boolean>(true);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
@@ -154,6 +164,9 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
   const cameraGoalLookRef = useRef<THREE.Vector3 | null>(null);
   const satNodesRef = useRef<SatNodeRuntime[]>([]);
   const padNodesRef = useRef<PadNodeRuntime[]>([]);
+  const launchArcLineRef = useRef<THREE.Line | null>(null);
+  const launchArcTipRef = useRef<THREE.Mesh | null>(null);
+  const padHaloRingRef = useRef<THREE.Mesh | null>(null);
 
   const selectedLaunchIdRef = useRef<string | null>(selectedLaunch?.id || null);
   selectedLaunchIdRef.current = selectedLaunch?.id || null;
@@ -163,6 +176,8 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
   layerFilterRef.current = layerFilter;
   const visibilityRef = useRef<LayerVisibilityState>(visibility);
   visibilityRef.current = visibility;
+  const showLaunchArcRef = useRef<boolean>(showLaunchArc);
+  showLaunchArcRef.current = showLaunchArc;
 
   const onSelectLaunchRef = useRef(onSelectLaunch);
   onSelectLaunchRef.current = onSelectLaunch;
@@ -178,16 +193,19 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
         setFeedSource(res.source);
         setLastUpdatedAt(res.fetchedAt);
         setFeedError(null);
+        if (forceRefresh) playCueRef.current('data-refresh');
       } else {
         setLiveCatalog([]);
         setFeedStatus('DATA UNAVAILABLE');
         setFeedSource(res.source);
         setFeedError(res.error || 'Unable to retrieve live orbital catalog.');
+        if (forceRefresh) playCueRef.current('api-error');
       }
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         setFeedStatus('DATA UNAVAILABLE');
         setFeedError('Satellite data connection interrupted.');
+        if (forceRefresh) playCueRef.current('api-error');
       }
     } finally {
       setIsFeedLoading(false);
@@ -477,6 +495,44 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
     });
     padNodesRef.current = padNodes;
 
+    // Active Launch Complex Beacon Ring & Simulated Ascent Arc
+    const padHaloGeo = new THREE.RingGeometry(0.055, 0.082, 28);
+    const padHaloMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    const padHaloRing = new THREE.Mesh(padHaloGeo, padHaloMat);
+    padHaloRing.visible = false;
+    earthGroup.add(padHaloRing);
+    padHaloRingRef.current = padHaloRing;
+
+    const launchArcGeo = new THREE.BufferGeometry();
+    const launchArcMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    const launchArcLine = new THREE.Line(launchArcGeo, launchArcMat);
+    launchArcLine.visible = false;
+    launchArcLine.frustumCulled = false;
+    earthGroup.add(launchArcLine);
+    launchArcLineRef.current = launchArcLine;
+
+    const arcTipGeo = new THREE.OctahedronGeometry(0.028, 0);
+    const arcTipMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.0,
+    });
+    const launchArcTip = new THREE.Mesh(arcTipGeo, arcTipMat);
+    launchArcTip.visible = false;
+    earthGroup.add(launchArcTip);
+    launchArcTipRef.current = launchArcTip;
+
     // Satellite Constellation Nodes & Orbital Rings
     const satCoreGeo = new THREE.OctahedronGeometry(0.026, 0);
     const satHitGeo = new THREE.SphereGeometry(0.09, 10, 10);
@@ -675,6 +731,7 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
             setSelectedSatId(node.record.id);
             setSelectedSatInfo(node.latestPropagated);
             setActiveSelectionKind('satellite');
+            playCueRef.current('satellite-select');
           }
         } else if (kind === 'pad') {
           const pad = padNodes.find((p) => p.launch.id === id);
@@ -682,15 +739,21 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
             setSelectedSatId(null);
             setSelectedSatInfo(null);
             setActiveSelectionKind('pad');
+            playCueRef.current('satellite-select');
             onSelectLaunchRef.current(pad.launch);
           }
         }
       }
     };
 
+    const onCanvasWheel = () => {
+      playCueRef.current('earth-zoom');
+    };
+
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('wheel', onCanvasWheel, { passive: true });
 
     const clock = new THREE.Clock();
     let frameId = 0;
@@ -922,18 +985,30 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
         updateNetworkEdges(visibleNodes);
       }
 
-      // Launch pad pin styling sync
+      // Launch pad pin & simulated ascent arc styling sync
       const showPads = layerFilterRef.current === 'ALL' || layerFilterRef.current === 'PADS';
+      let activePadPosition: THREE.Vector3 | null = null;
       padNodes.forEach((p) => {
         p.mesh.visible = showPads;
         p.stem.visible = showPads;
         const isSel = p.launch.id === selectedLaunchIdRef.current;
+        if (isSel) activePadPosition = p.position;
         const mat = p.mesh.material as THREE.MeshStandardMaterial;
-        mat.color.setHex(isSel ? 0x34d399 : 0x10b981);
-        mat.emissive.setHex(isSel ? 0x34d399 : 0x059669);
-        mat.emissiveIntensity = isSel ? 1.1 : 0.55;
-        p.mesh.scale.setScalar(isSel ? 1.45 : 1.0);
+        mat.color.setHex(isSel ? 0x38bdf8 : 0x10b981);
+        mat.emissive.setHex(isSel ? 0x38bdf8 : 0x059669);
+        mat.emissiveIntensity = isSel ? 1.25 : 0.55;
+        p.mesh.scale.setScalar(isSel ? 1.55 : 1.0);
       });
+
+      if (activePadPosition && showPads) {
+        padHaloRing.visible = true;
+        padHaloRing.position.copy(activePadPosition).multiplyScalar(1.005);
+        padHaloRing.lookAt(padHaloRing.position.clone().multiplyScalar(2));
+        const pulse = 1 + Math.sin(elapsed * 3.2) * 0.18;
+        padHaloRing.scale.setScalar(pulse);
+      } else {
+        padHaloRing.visible = false;
+      }
 
       controls.update();
       renderer.render(scene, camera);
@@ -966,6 +1041,7 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('wheel', onCanvasWheel);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       controls.dispose();
@@ -988,6 +1064,16 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
       networkMat.dispose();
       envTex.dispose();
 
+      padHaloGeo.dispose();
+      padHaloMat.dispose();
+      launchArcGeo.dispose();
+      launchArcMat.dispose();
+      arcTipGeo.dispose();
+      arcTipMat.dispose();
+      launchArcLineRef.current = null;
+      launchArcTipRef.current = null;
+      padHaloRingRef.current = null;
+
       padNodes.forEach((p) => {
         (p.mesh.material as THREE.Material).dispose();
         p.stem.geometry.dispose();
@@ -1007,9 +1093,63 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
     };
   }, [activeSatellites, launches]);
 
+  // Update illustrative parabolic orbital ascent arc when selected launch or toggle changes
+  useEffect(() => {
+    const arcLine = launchArcLineRef.current;
+    const arcTip = launchArcTipRef.current;
+    if (!arcLine || !arcTip) return;
+
+    if (!showLaunchArc || !selectedLaunch) {
+      arcLine.visible = false;
+      arcTip.visible = false;
+      return;
+    }
+
+    const lat = parseFloat(String(selectedLaunch.pad?.latitude ?? ''));
+    const lon = parseFloat(String(selectedLaunch.pad?.longitude ?? ''));
+    if (Number.isNaN(lat) || Number.isNaN(lon)) {
+      arcLine.visible = false;
+      arcTip.visible = false;
+      return;
+    }
+
+    const inc = getEstimatedInclinationDeg(selectedLaunch);
+    const dirSign = inc >= 85 ? -0.35 : 1.0;
+    const points: THREE.Vector3[] = [];
+    const steps = 40;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const curLon = lon + t * 34 * dirSign;
+      const curLat = lat + Math.sin(t * Math.PI * 0.5) * (inc > 50 ? 12 : 4.5);
+      const radius = EARTH_RADIUS_UNITS + 0.03 + Math.sin(t * Math.PI * 0.52) * 0.24;
+      points.push(latLonToVector3(curLat, curLon, radius, new THREE.Vector3()));
+    }
+
+    arcLine.geometry.dispose();
+    arcLine.geometry = new THREE.BufferGeometry().setFromPoints(points);
+    arcLine.visible = true;
+
+    const endPt = points[points.length - 1];
+    arcTip.position.copy(endPt);
+    arcTip.visible = true;
+  }, [selectedLaunch, showLaunchArc, sceneReady]);
+
+  // Focus camera onto active launch complex when requested from Live Mission Control
+  useEffect(() => {
+    if (!focusPadNonce || !selectedLaunch) return;
+    const lat = parseFloat(String(selectedLaunch.pad?.latitude ?? ''));
+    const lon = parseFloat(String(selectedLaunch.pad?.longitude ?? ''));
+    if (Number.isNaN(lat) || Number.isNaN(lon)) return;
+    const targetVec = latLonToVector3(lat, lon, EARTH_RADIUS_UNITS + 0.03, new THREE.Vector3());
+    cameraGoalLookRef.current = new THREE.Vector3(0, 0, 0);
+    cameraTargetPosRef.current = targetVec.normalize().multiplyScalar(FOCUS_CAMERA_DIST);
+    setActiveSelectionKind('pad');
+  }, [focusPadNonce, selectedLaunch]);
+
   const handleZoom = (factor: number) => {
     const cam = cameraRef.current;
     if (!cam) return;
+    playCue('earth-zoom');
     cameraTargetPosRef.current = null;
     const dist = cam.position.length();
     const nextDist = THREE.MathUtils.clamp(dist * factor, MIN_CAMERA_DIST, MAX_CAMERA_DIST);
@@ -1017,6 +1157,7 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
   };
 
   const handleResetView = () => {
+    playCue('earth-zoom');
     cameraGoalLookRef.current = new THREE.Vector3(0, 0, 0);
     cameraTargetPosRef.current = DEFAULT_CAMERA_POS.clone();
   };
@@ -1024,6 +1165,7 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
   const handleFocusEarth = () => {
     const cam = cameraRef.current;
     if (!cam) return;
+    playCue('earth-zoom');
     const dir = cam.position.clone().normalize();
     if (dir.lengthSq() < 0.001) dir.set(0, 0.25, 1).normalize();
     cameraGoalLookRef.current = new THREE.Vector3(0, 0, 0);
@@ -1033,6 +1175,7 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
   const handleFocusSelected = () => {
     const cam = cameraRef.current;
     if (!cam) return;
+    playCue('earth-zoom');
     if (activeSelectionKind === 'satellite' && selectedSatId) {
       const node = satNodesRef.current.find((n) => n.record.id === selectedSatId);
       if (node) {
@@ -1053,6 +1196,7 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
   };
 
   const handleToggleFullscreen = async () => {
+    playCue('fullscreen');
     const el = sectionRef.current;
     if (!isFullscreen) {
       if (el && el.requestFullscreen) {
@@ -1138,7 +1282,10 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
           <div className="inline-flex rounded border border-[var(--line-subtle)] bg-slate-100 dark:bg-slate-950/90 p-0.5">
             <button
               type="button"
-              onClick={() => setFeedMode('LIVE')}
+              onClick={() => {
+                playCue('orbital-toggle');
+                setFeedMode('LIVE');
+              }}
               aria-label="Switch to Live Satellite Data"
               aria-pressed={feedMode === 'LIVE'}
               className={`min-h-[34px] px-3 text-xs font-label font-semibold tracking-[0.12em] uppercase rounded transition-colors whitespace-nowrap shrink-0 ${
@@ -1151,7 +1298,10 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setFeedMode('SIMULATION')}
+              onClick={() => {
+                playCue('orbital-toggle');
+                setFeedMode('SIMULATION');
+              }}
               aria-label="Switch to Simulated Orbital Demonstration"
               aria-pressed={feedMode === 'SIMULATION'}
               className={`min-h-[34px] px-3 text-xs font-label font-semibold tracking-[0.12em] uppercase rounded transition-colors whitespace-nowrap shrink-0 ${
@@ -1235,7 +1385,10 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
             <button
               key={layer}
               type="button"
-              onClick={() => setLayerFilter(layer)}
+              onClick={() => {
+                playCue('orbital-toggle');
+                setLayerFilter(layer);
+              }}
               aria-label={`Filter orbital layer ${layer}`}
               aria-pressed={layerFilter === layer}
               className={`px-2.5 py-1 text-[11px] font-label font-semibold uppercase tracking-wider rounded transition-colors whitespace-nowrap shrink-0 ${
@@ -1335,6 +1488,11 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
                 ? 'Simulated orbital constellation & illustrative inter-satellite links'
                 : 'Real SGP4 satellite propagation · Network links & altitude scaling are illustrative'}
             </span>
+            {showLaunchArc && selectedLaunch && (
+              <span className="text-[10px] font-label tracking-wider uppercase text-sky-300 border-t border-sky-400/20 pt-1">
+                ILLUSTRATIVE TRAJECTORY — Simulated orbital ascent arc only
+              </span>
+            )}
           </div>
         )}
 
@@ -1344,6 +1502,7 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
             <SatelliteInfoPanel
               selectedSat={selectedSatInfo}
               selectedLaunch={selectedLaunch}
+              nowMs={nowMs}
               activeSelectionKind={activeSelectionKind}
               onClose={() => {
                 setActiveSelectionKind(null);
@@ -1384,9 +1543,10 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
           >
             <button
               type="button"
-              onClick={() =>
-                setVisibility((v) => ({ ...v, autoRotate: !v.autoRotate }))
-              }
+              onClick={() => {
+                playCue('orbital-toggle');
+                setVisibility((v) => ({ ...v, autoRotate: !v.autoRotate }));
+              }}
               aria-label="Toggle Auto Rotate"
               aria-pressed={visibility.autoRotate}
               className={`min-h-[34px] px-2.5 rounded border text-[11px] font-label font-semibold tracking-wider uppercase inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
@@ -1405,9 +1565,10 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
 
             <button
               type="button"
-              onClick={() =>
-                setVisibility((v) => ({ ...v, satellites: !v.satellites }))
-              }
+              onClick={() => {
+                playCue('orbital-toggle');
+                setVisibility((v) => ({ ...v, satellites: !v.satellites }));
+              }}
               aria-label="Toggle Satellite Visibility"
               aria-pressed={visibility.satellites}
               className={`min-h-[34px] px-2.5 rounded border text-[11px] font-label font-semibold tracking-wider uppercase inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
@@ -1427,7 +1588,10 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
 
             <button
               type="button"
-              onClick={() => setVisibility((v) => ({ ...v, orbits: !v.orbits }))}
+              onClick={() => {
+                playCue('orbital-toggle');
+                setVisibility((v) => ({ ...v, orbits: !v.orbits }));
+              }}
               aria-label="Toggle Orbit Visibility"
               aria-pressed={visibility.orbits}
               className={`min-h-[34px] px-2.5 rounded border text-[11px] font-label font-semibold tracking-wider uppercase inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
@@ -1442,7 +1606,10 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
 
             <button
               type="button"
-              onClick={() => setVisibility((v) => ({ ...v, network: !v.network }))}
+              onClick={() => {
+                playCue('orbital-toggle');
+                setVisibility((v) => ({ ...v, network: !v.network }));
+              }}
               aria-label="Toggle Network Connections Visibility"
               aria-pressed={visibility.network}
               className={`min-h-[34px] px-2.5 rounded border text-[11px] font-label font-semibold tracking-wider uppercase inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
@@ -1453,6 +1620,24 @@ export const EarthOrbitalGlobe: React.FC<EarthOrbitalGlobeProps> = ({
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Network</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playCue('orbital-toggle');
+                setShowLaunchArc((v) => !v);
+              }}
+              aria-label="Toggle Simulated Launch Trajectory Arc"
+              aria-pressed={showLaunchArc}
+              className={`min-h-[34px] px-2.5 rounded border text-[11px] font-label font-semibold tracking-wider uppercase inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                showLaunchArc
+                  ? 'border-emerald-400/45 bg-emerald-500/20 text-emerald-200'
+                  : 'border-slate-700 bg-slate-900/90 text-slate-400 hover:text-white'
+              }`}
+            >
+              <Rocket className="w-3.5 h-3.5" />
+              <span>Sim. Launch Arc</span>
             </button>
 
             <span className="hidden sm:inline-block w-px h-5 bg-sky-400/20 mx-0.5" aria-hidden="true" />

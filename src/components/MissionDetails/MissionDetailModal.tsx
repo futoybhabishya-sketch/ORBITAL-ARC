@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { X, ExternalLink, Video, Plus, Check, MapPin } from 'lucide-react';
+import { useMissionAudio } from '../../hooks/useMissionAudio';
 import { AlertWindowOption, LaunchItem, NewsArticle, UnitSystem } from '../../types/space';
 import {
   formatCountdown,
@@ -37,6 +38,7 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
   onClose,
   onTrack,
 }) => {
+  const { playCue } = useMissionAudio();
   const [unit, setUnit] = useState<UnitSystem>('metric');
   const [alertWindow, setAlertWindow] = useState<AlertWindowOption>('T-1 Hour');
   const [streamLoaded, setStreamLoaded] = useState(false);
@@ -167,7 +169,10 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
                     <button
                       key={u}
                       type="button"
-                      onClick={() => setUnit(u)}
+                      onClick={() => {
+                        playCue('ui-click');
+                        setUnit(u);
+                      }}
                       className={`px-2.5 py-1 rounded text-[11px] font-label uppercase tracking-wider ${
                         unit === u
                           ? 'bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950 font-semibold'
@@ -352,7 +357,10 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
                 {webcastUrl ? (
                   <button
                     type="button"
-                    onClick={() => setStreamLoaded((v) => !v)}
+                    onClick={() => {
+                      playCue('ui-click');
+                      setStreamLoaded((v) => !v);
+                    }}
                     className="px-3 py-1 rounded border border-sky-500/40 text-xs font-label uppercase tracking-wider text-sky-700 dark:text-sky-300 hover:bg-sky-500/10"
                   >
                     {streamLoaded ? 'Hide Stream' : 'Load Stream'}
@@ -443,7 +451,10 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
               <button
                 key={w}
                 type="button"
-                onClick={() => setAlertWindow(w)}
+                onClick={() => {
+                  playCue('ui-click');
+                  setAlertWindow(w);
+                }}
                 className={`px-2.5 py-1.5 rounded text-xs font-label uppercase tracking-wider ${
                   alertWindow === w
                     ? 'bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950 font-semibold'

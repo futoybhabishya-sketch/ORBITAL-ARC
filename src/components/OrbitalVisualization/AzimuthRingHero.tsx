@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Crosshair, Eye, Plus, Check } from 'lucide-react';
+import { useMissionAudio } from '../../hooks/useMissionAudio';
 import { ApiSyncMeta, LaunchItem } from '../../types/space';
 import {
   formatCountdown,
@@ -46,6 +47,7 @@ export const AzimuthRingHero: React.FC<AzimuthRingHeroProps> = ({
     return filled;
   }, [launches]);
 
+  const { playCue } = useMissionAudio();
   const [activeIndex, setActiveIndex] = useState(0);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -474,7 +476,10 @@ export const AzimuthRingHero: React.FC<AzimuthRingHeroProps> = ({
           <div className="inline-flex items-center gap-1 p-1 rounded border border-[var(--line-subtle)] bg-white/90 dark:bg-slate-950/80">
             <button
               type="button"
-              onClick={() => rotateToIndex(activeIndex - 1)}
+              onClick={() => {
+                playCue('ui-click');
+                rotateToIndex(activeIndex - 1);
+              }}
               aria-label="Previous Launch"
               className="w-9 h-9 rounded grid place-items-center text-[var(--ink-secondary)] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
             >
@@ -486,7 +491,10 @@ export const AzimuthRingHero: React.FC<AzimuthRingHeroProps> = ({
             </span>
             <button
               type="button"
-              onClick={() => rotateToIndex(activeIndex + 1)}
+              onClick={() => {
+                playCue('ui-click');
+                rotateToIndex(activeIndex + 1);
+              }}
               aria-label="Next Launch"
               className="w-9 h-9 rounded grid place-items-center text-[var(--ink-secondary)] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
             >
@@ -589,8 +597,12 @@ export const AzimuthRingHero: React.FC<AzimuthRingHeroProps> = ({
                   type="button"
                   onClick={() => {
                     if (animStateRef.current.dragMoved) return;
-                    if (idx === activeIndex) onInspectMission(launch);
-                    else rotateToIndex(idx);
+                    if (idx === activeIndex) {
+                      onInspectMission(launch);
+                    } else {
+                      playCue('ui-click');
+                      rotateToIndex(idx);
+                    }
                   }}
                   className={`w-full text-left rounded-lg p-2 mc-brushed-metal transition-transform duration-200 hover:-translate-y-1 ${
                     isCenter

@@ -1,12 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Command, Menu, X, Trash2 } from 'lucide-react';
-import { LaunchItem, WatchlistEntry } from '../../types/space';
+import { Command, Menu, X, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { useMissionAudio } from '../../hooks/useMissionAudio';
+import {
+  AlertPreferences,
+  AppNotification,
+  LaunchItem,
+  WatchlistEntry,
+} from '../../types/space';
 import { formatCountdown, SVG_ROCKET_FALLBACK } from '../../utils/formatters';
+import { AudioSettingsPopover } from '../Audio/AudioSettingsPopover';
+import { NotificationCentre } from '../Notifications/NotificationCentre';
 
 interface NavbarProps {
   watchlist: WatchlistEntry[];
   nowMs: number;
   liveLaunches: LaunchItem[];
+  notifications: AppNotification[];
+  unreadCount: number;
+  alertPreferences: AlertPreferences;
+  browserPermission: NotificationPermission;
+  onMarkAllNotificationsRead: () => void;
+  onMarkNotificationRead: (id: string) => void;
+  onClearNotifications: () => void;
+  onUpdateAlertPreferences: (patch: Partial<AlertPreferences>) => void;
+  onRequestBrowserPermission: () => Promise<NotificationPermission>;
+  onSelectLaunchById: (launchId: string) => void;
   onOpenCommandPalette: () => void;
   onInspectWatchlistItem: (id: string) => void;
   onRemoveWatchlistItem: (id: string) => void;
@@ -15,7 +33,8 @@ interface NavbarProps {
 
 const NAV_ITEMS = [
   { href: '#trajectory', label: 'Trajectory' },
-  { href: '#dashboard', label: 'Control' },
+  { href: '#live-control', label: 'Live Control' },
+  { href: '#dashboard', label: 'Dashboard' },
   { href: '#manifest', label: 'Manifest' },
   { href: '#telemetry', label: 'Telemetry' },
   { href: '#creator', label: 'Creator' },
@@ -25,26 +44,50 @@ export const Navbar: React.FC<NavbarProps> = ({
   watchlist,
   nowMs,
   liveLaunches,
+  notifications,
+  unreadCount,
+  alertPreferences,
+  browserPermission,
+  onMarkAllNotificationsRead,
+  onMarkNotificationRead,
+  onClearNotifications,
+  onUpdateAlertPreferences,
+  onRequestBrowserPermission,
+  onSelectLaunchById,
   onOpenCommandPalette,
   onInspectWatchlistItem,
   onRemoveWatchlistItem,
   onClearWatchlist,
 }) => {
+  const { settings, playCue } = useMissionAudio();
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [audioOpen, setAudioOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
+  const audioAnchorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
-      if (anchorRef.current && !anchorRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
+      const target = e.target as Node;
+      if (anchorRef.current && !anchorRef.current.contains(target)) {
+        setDropdownOpen((prev) => {
+          if (prev) playCue('menu-close');
+          return false;
+        });
         setConfirmClear(false);
+      }
+      if (audioAnchorRef.current && !audioAnchorRef.current.contains(target)) {
+        setAudioOpen((prev) => {
+          if (prev) playCue('menu-close');
+          return false;
+        });
       }
     };
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setDropdownOpen(false);
+        setAudioOpen(false);
         setMobileMenuOpen(false);
         setConfirmClear(false);
       }
@@ -55,13 +98,16 @@ export const Navbar: React.FC<NavbarProps> = ({
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onEsc);
     };
-  }, []);
+  }, [playCue]);
+
+  const soundActive = settings.enabled && !settings.muted;
 
   return (
     <header className="sticky top-0 z-50 border-b border-[var(--line-subtle)] bg-white/90 dark:bg-[#050911]/92 backdrop-blur-md">
       <div className="max-w-[1360px] mx-auto px-4 sm:px-7 h-16 flex items-center justify-between gap-8">
         <a
           href="#trajectory"
+          onClick={() => playCue('section-switch')}
           className="font-display font-bold text-2xl tracking-[0.1em] uppercase text-slate-900 dark:text-white whitespace-nowrap shrink-0"
         >
           ORBITAL ARC
@@ -72,6 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <a
               key={item.href}
               href={item.href}
+              onClick={() => playCue('section-switch')}
               className="font-label font-semibold text-sm tracking-[0.14em] uppercase text-[var(--ink-secondary)] hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-sky-500 dark:hover:border-sky-400"
             >
               {item.label}
@@ -79,10 +126,57 @@ export const Navbar: React.FC<NavbarProps> = ({
           ))}
         </nav>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="relative" ref={audioAnchorRef}>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !audioOpen;
+                setAudioOpen(next);
+                setDropdownOpen(false);
+                playCue(next ? 'menu-open' : 'menu-close');
+              }}
+              aria-label="Mission Audio System Settings"
+              aria-expanded={audioOpen}
+              className={`w-9 h-[38px] rounded border grid place-items-center transition-colors shrink-0 ${
+                soundActive
+                  ? 'border-sky-500/60 bg-sky-500/15 text-sky-600 dark:text-sky-300'
+                  : 'border-[var(--line-subtle)] bg-slate-100 dark:bg-slate-900/80 text-[var(--ink-secondary)] hover:text-slate-900 dark:hover:text-white hover:border-sky-500/50'
+              }`}
+            >
+              {soundActive ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+
+            {audioOpen && (
+              <AudioSettingsPopover
+                onClose={() => {
+                  setAudioOpen(false);
+                  playCue('menu-close');
+                }}
+              />
+            )}
+          </div>
+
+          <NotificationCentre
+            notifications={notifications}
+            unreadCount={unreadCount}
+            preferences={alertPreferences}
+            browserPermission={browserPermission}
+            launches={liveLaunches}
+            onMarkAllRead={onMarkAllNotificationsRead}
+            onMarkOneRead={onMarkNotificationRead}
+            onClearNotifications={onClearNotifications}
+            onUpdatePreferences={onUpdateAlertPreferences}
+            onRequestBrowserPermission={onRequestBrowserPermission}
+            onSelectLaunchById={onSelectLaunchById}
+          />
+
           <button
             type="button"
-            onClick={onOpenCommandPalette}
+            onClick={() => {
+              playCue('command-palette');
+              onOpenCommandPalette();
+            }}
             aria-label="Open Command Palette"
             className="hidden sm:inline-flex items-center gap-2 min-h-[38px] px-3 rounded border border-[var(--line-subtle)] bg-slate-100 dark:bg-slate-900/80 hover:border-sky-500/50 text-xs font-label tracking-[0.12em] uppercase text-[var(--ink-secondary)] hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
@@ -96,7 +190,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="relative" ref={anchorRef}>
             <button
               type="button"
-              onClick={() => setDropdownOpen((v) => !v)}
+              onClick={() => {
+                const next = !dropdownOpen;
+                setDropdownOpen(next);
+                setAudioOpen(false);
+                playCue(next ? 'menu-open' : 'menu-close');
+              }}
               aria-expanded={dropdownOpen}
               className="inline-flex items-center gap-2.5 min-h-[38px] px-4 rounded bg-sky-600 hover:bg-sky-500 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-label font-semibold text-xs tracking-[0.14em] uppercase transition-colors whitespace-nowrap shrink-0"
             >
@@ -120,7 +219,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     (!confirmClear ? (
                       <button
                         type="button"
-                        onClick={() => setConfirmClear(true)}
+                        onClick={() => {
+                          playCue('ui-click');
+                          setConfirmClear(true);
+                        }}
                         className="text-xs font-label tracking-wider uppercase text-[var(--ink-muted)] hover:text-red-600 dark:hover:text-red-300 transition-colors"
                       >
                         Clear All
@@ -139,7 +241,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setConfirmClear(false)}
+                          onClick={() => {
+                            playCue('ui-click');
+                            setConfirmClear(false);
+                          }}
                           className="text-xs font-label tracking-wider uppercase text-[var(--ink-muted)] hover:text-slate-900 dark:hover:text-white"
                         >
                           Cancel
@@ -209,7 +314,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
+            onClick={() => {
+              const next = !mobileMenuOpen;
+              setMobileMenuOpen(next);
+              playCue(next ? 'menu-open' : 'menu-close');
+            }}
             aria-label="Toggle Menu"
             className="lg:hidden w-9 h-9 rounded border border-[var(--line-subtle)] bg-slate-100 dark:bg-slate-900 grid place-items-center text-[var(--ink-secondary)] hover:text-slate-900 dark:hover:text-white"
           >
@@ -224,7 +333,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             <a
               key={item.href}
               href={item.href}
-              onClick={() => setMobileMenuOpen(false)}
+              onClick={() => {
+                playCue('section-switch');
+                setMobileMenuOpen(false);
+              }}
               className="font-label font-semibold text-xs tracking-[0.15em] uppercase text-[var(--ink-secondary)] hover:text-slate-900 dark:hover:text-white px-2 py-1.5"
             >
               {item.label}
@@ -234,6 +346,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
+              playCue('command-palette');
               onOpenCommandPalette();
             }}
             className="font-label font-semibold text-xs tracking-[0.15em] uppercase text-sky-600 dark:text-sky-300 px-2 py-1.5"

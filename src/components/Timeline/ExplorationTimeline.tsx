@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Building2, Compass, ExternalLink } from 'lucide-react';
 import { HISTORICAL_TIMELINE, SPACE_AGENCIES } from '../../data/fallbackData';
+import { useMissionAudio } from '../../hooks/useMissionAudio';
 import { LaunchItem, TimelineMilestone } from '../../types/space';
 import { getAgencyDisplay, getMissionTitle, getRocketShortName } from '../../utils/formatters';
 
@@ -13,6 +14,7 @@ export const ExplorationTimeline: React.FC<ExplorationTimelineProps> = ({
   launches,
   onInspectMission,
 }) => {
+  const { playCue } = useMissionAudio();
   const [timelineFilter, setTimelineFilter] = useState<'ALL' | 'Historic' | 'Upcoming'>('ALL');
   const [selectedAgencyId, setSelectedAgencyId] = useState<string>(SPACE_AGENCIES[0].id);
 
@@ -62,7 +64,10 @@ export const ExplorationTimeline: React.FC<ExplorationTimelineProps> = ({
               <button
                 key={tab}
                 type="button"
-                onClick={() => setTimelineFilter(tab)}
+                onClick={() => {
+                  playCue('ui-click');
+                  setTimelineFilter(tab);
+                }}
                 className={`px-3 py-1.5 rounded text-xs font-label uppercase tracking-wider transition-colors ${
                   timelineFilter === tab
                     ? 'bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950 font-semibold'
@@ -134,7 +139,10 @@ export const ExplorationTimeline: React.FC<ExplorationTimelineProps> = ({
               <button
                 key={ag.id}
                 type="button"
-                onClick={() => setSelectedAgencyId(ag.id)}
+                onClick={() => {
+                  playCue('ui-click');
+                  setSelectedAgencyId(ag.id);
+                }}
                 className={`text-left px-4 py-3 rounded border transition-colors shrink-0 ${
                   ag.id === activeAgency.id
                     ? 'border-sky-500/60 bg-sky-500/12 text-slate-900 dark:text-white'

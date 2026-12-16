@@ -10,6 +10,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { useMissionAudio } from '../../hooks/useMissionAudio';
 import {
   ApiSyncMeta,
   DashboardPanelConfig,
@@ -48,6 +49,7 @@ export const MissionDashboard: React.FC<MissionDashboardProps> = ({
   onResetPanels,
   onInspectMission,
 }) => {
+  const { playCue } = useMissionAudio();
   const [customizeOpen, setCustomizeOpen] = useState(false);
 
   const metrics = useMemo(() => {
@@ -147,7 +149,10 @@ export const MissionDashboard: React.FC<MissionDashboardProps> = ({
 
           <button
             type="button"
-            onClick={() => setCustomizeOpen((v) => !v)}
+            onClick={() => {
+              playCue('ui-click');
+              setCustomizeOpen((v) => !v);
+            }}
             className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded border border-[var(--line-subtle)] bg-white dark:bg-slate-900/90 hover:border-sky-500/50 text-xs font-label font-semibold tracking-[0.14em] uppercase text-[var(--ink-secondary)] hover:text-slate-900 dark:hover:text-white transition-colors"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />

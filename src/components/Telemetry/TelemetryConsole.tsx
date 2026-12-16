@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Gauge, Sliders } from 'lucide-react';
 import { generateSimulatedAscentProfile } from '../../data/fallbackData';
+import { useMissionAudio } from '../../hooks/useMissionAudio';
 import { LaunchItem } from '../../types/space';
 import { getMissionTitle, getRocketShortName } from '../../utils/formatters';
 
@@ -10,6 +11,7 @@ interface TelemetryConsoleProps {
 }
 
 export const TelemetryConsole: React.FC<TelemetryConsoleProps> = ({ selectedLaunch, theme }) => {
+  const { playCue } = useMissionAudio();
   const orbitAbbrev = selectedLaunch?.mission?.orbit?.abbrev || 'LEO';
   const profile = useMemo(() => generateSimulatedAscentProfile(orbitAbbrev), [orbitAbbrev]);
 
@@ -179,6 +181,7 @@ export const TelemetryConsole: React.FC<TelemetryConsoleProps> = ({ selectedLaun
               max={95}
               value={irisPct}
               onChange={(e) => setIrisPct(Number(e.target.value))}
+              onPointerUp={() => playCue('ui-click')}
               className="w-full accent-sky-600 dark:accent-sky-400 cursor-pointer"
             />
           </div>
@@ -207,7 +210,10 @@ export const TelemetryConsole: React.FC<TelemetryConsoleProps> = ({ selectedLaun
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setActiveMetric(key)}
+                  onClick={() => {
+                    playCue('ui-click');
+                    setActiveMetric(key);
+                  }}
                   className={`px-3 py-1 rounded text-xs font-label uppercase tracking-wider transition-colors ${
                     activeMetric === key
                       ? 'bg-sky-500/20 text-sky-700 dark:text-sky-300 font-semibold'
@@ -340,6 +346,7 @@ export const TelemetryConsole: React.FC<TelemetryConsoleProps> = ({ selectedLaun
                 max={profile.length - 1}
                 value={scrubberIndex}
                 onChange={(e) => setScrubberIndex(Number(e.target.value))}
+                onPointerUp={() => playCue('ui-click')}
                 className="w-full accent-emerald-600 dark:accent-emerald-400 cursor-pointer"
               />
               <span className="font-mono-tech text-xs text-[var(--ink-secondary)] shrink-0">

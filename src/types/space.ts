@@ -176,6 +176,7 @@ export interface TimelineMilestone {
 }
 
 export type DashboardPanelId =
+  | 'livecontrol'
   | 'overview'
   | 'orbital3d'
   | 'telemetry'
@@ -196,4 +197,91 @@ export interface ApiSyncMeta {
   lastSyncedAt: string | null;
   launchesError?: string;
   newsError?: string;
+}
+
+export type UnifiedMissionStatus =
+  | 'UPCOMING'
+  | 'COUNTDOWN ACTIVE'
+  | 'SCHEDULED'
+  | 'DELAYED'
+  | 'POSTPONED'
+  | 'SCRUBBED'
+  | 'LAUNCHED'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'STATUS UNKNOWN';
+
+export type MissionEventType =
+  | 'NEW_MISSION'
+  | 'SCHEDULE_CHANGE'
+  | 'STATUS_CHANGE'
+  | 'DELAY_ALERT'
+  | 'LAUNCH_CONFIRMED'
+  | 'MISSION_COMPLETED'
+  | 'SYNC_VERIFIED';
+
+export interface MissionEventRecord {
+  id: string;
+  launchId: string;
+  missionName: string;
+  eventType: MissionEventType;
+  summary: string;
+  previousValue?: string;
+  newValue?: string;
+  sourceName: string;
+  occurredAt: string;
+}
+
+export interface ApiMonitorEntry {
+  id: string;
+  name: string;
+  endpoint: string;
+  status: 'LIVE' | 'CACHED' | 'PRESERVED FALLBACK' | 'UNAVAILABLE';
+  lastCheckedAt: string | null;
+  lastSuccessAt: string | null;
+  latencyMs: number | null;
+  httpStatus: number | null;
+  recordsCount: number;
+  note?: string;
+}
+
+export interface LiveControlPayload {
+  upcoming: LaunchItem[];
+  history: LaunchItem[];
+  events: MissionEventRecord[];
+  apiMonitors: ApiMonitorEntry[];
+  mode: ApiConnectionMode;
+  lastSyncedAt: string | null;
+  lastSuccessfulSyncAt: string | null;
+  nextScheduledSyncAt: string | null;
+  error?: string;
+}
+
+export interface AlertPreferences {
+  scheduleChanges: boolean;
+  delaysAndScrubs: boolean;
+  countdownMilestones: boolean;
+  newMissions: boolean;
+  launchConfirmations: boolean;
+  browserNotifications: boolean;
+}
+
+export type NotificationCategory =
+  | 'NEW_MISSION'
+  | 'COUNTDOWN_MILESTONE'
+  | 'SCHEDULE_CHANGE'
+  | 'DELAY_ALERT'
+  | 'LAUNCH_CONFIRMED'
+  | 'MISSION_COMPLETED'
+  | 'SYSTEM';
+
+export interface AppNotification {
+  id: string;
+  category: NotificationCategory;
+  title: string;
+  message: string;
+  source: string;
+  launchId?: string;
+  timestamp: string;
+  read: boolean;
 }

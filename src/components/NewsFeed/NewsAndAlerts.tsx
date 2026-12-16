@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BellRing, ExternalLink, Newspaper, Search } from 'lucide-react';
+import { useMissionAudio } from '../../hooks/useMissionAudio';
 import { AlertWindowOption, ApiSyncMeta, LaunchItem, NewsArticle } from '../../types/space';
 import { getMissionTitle, getRocketShortName } from '../../utils/formatters';
 
@@ -16,6 +17,7 @@ export const NewsAndAlerts: React.FC<NewsAndAlertsProps> = ({
   apiMeta,
   onRegisterAlert,
 }) => {
+  const { playCue } = useMissionAudio();
   const [newsQuery, setNewsQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [alertProvider, setAlertProvider] = useState('ANY');
@@ -99,7 +101,10 @@ export const NewsAndAlerts: React.FC<NewsAndAlertsProps> = ({
               <button
                 key={src}
                 type="button"
-                onClick={() => setSourceFilter(src)}
+                onClick={() => {
+                  playCue('ui-click');
+                  setSourceFilter(src);
+                }}
                 className={`px-3 py-1.5 rounded text-xs font-label uppercase tracking-wider transition-colors ${
                   sourceFilter === src
                     ? 'bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950 font-semibold'
@@ -240,7 +245,10 @@ export const NewsAndAlerts: React.FC<NewsAndAlertsProps> = ({
                 <button
                   key={win}
                   type="button"
-                  onClick={() => setAlertWindow(win)}
+                  onClick={() => {
+                    playCue('ui-click');
+                    setAlertWindow(win);
+                  }}
                   className={`h-10 rounded border text-xs font-label uppercase tracking-wider transition-colors ${
                     alertWindow === win
                       ? 'bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950 border-sky-500 font-semibold'

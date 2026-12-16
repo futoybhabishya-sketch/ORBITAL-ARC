@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { GitCompareArrows } from 'lucide-react';
+import { useMissionAudio } from '../../hooks/useMissionAudio';
 import { LaunchItem } from '../../types/space';
 import {
   formatDateWindow,
@@ -20,6 +21,7 @@ export const MissionComparison: React.FC<MissionComparisonProps> = ({
   launches,
   onInspectMission,
 }) => {
+  const { playCue } = useMissionAudio();
   const [slotAId, setSlotAId] = useState<string>('');
   const [slotBId, setSlotBId] = useState<string>('');
 
@@ -93,7 +95,10 @@ export const MissionComparison: React.FC<MissionComparisonProps> = ({
           </div>
           <select
             value={launchA.id}
-            onChange={(e) => setSlotAId(e.target.value)}
+            onChange={(e) => {
+              playCue('ui-click');
+              setSlotAId(e.target.value);
+            }}
             aria-label="Select Mission A to Compare"
             className="h-10 px-3 rounded border border-sky-500/35 bg-white dark:bg-[#09101d] text-xs font-label uppercase tracking-wider text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
           >
@@ -106,7 +111,10 @@ export const MissionComparison: React.FC<MissionComparisonProps> = ({
 
           <select
             value={launchB.id}
-            onChange={(e) => setSlotBId(e.target.value)}
+            onChange={(e) => {
+              playCue('ui-click');
+              setSlotBId(e.target.value);
+            }}
             aria-label="Select Mission B to Compare"
             className="h-10 px-3 rounded border border-emerald-500/35 bg-white dark:bg-[#09101d] text-xs font-label uppercase tracking-wider text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
           >
